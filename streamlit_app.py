@@ -1,4 +1,4 @@
-"""Localhost Streamlit UI for CAFA-6 Hybrid Multimodal + Homology Protein Function Prediction."""
+"""Streamlit UI (Localhost & Streamlit Community Cloud Ready) for CAFA-6 Hybrid Function Prediction."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from src.preprocess import sanitize_sequence
 
 st.set_page_config(page_title="CAFA-6 Protein Function Predictor", layout="wide")
 CONFIG_PATH = Path("configs/config.json")
+CLOUD_ASSETS_DIR = Path("cloud_assets")
 
 
 @st.cache_data
@@ -27,11 +28,22 @@ def load_config() -> dict:
     return json.loads(CONFIG_PATH.read_text())
 
 
+def resolve_processed_dir(cfg: dict) -> Path | None:
+    """Use local `data/processed/` when populated, else fall back to tracked `cloud_assets/`."""
+    local_proc = Path(cfg["paths"]["processed_dir"])
+    if (local_proc / "vocabs_and_graph.json").exists():
+        return local_proc
+    if (CLOUD_ASSETS_DIR / "vocabs_and_graph.json").exists():
+        return CLOUD_ASSETS_DIR
+    return None
+
+
 @st.cache_resource
 def load_artifacts(cfg: dict):
-    """Load GO DAG, vocabularies, trained fold checkpoints, and Cosine k-NN Homology Index once."""
+    """Load GO DAG, vocabularies, trained fold checkpoints, and Cosine k-NN Index (local or Streamlit Cloud)."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    proc_dir = Path(cfg["paths"]["processed_dir"])
+    proc_dir = resolve_processed_dir(cfg)
+    assert proc_dir is not None
     emb_dir = Path(cfg["paths"]["embeddings_dir"])
     models_dir = Path(cfg["paths"]["models_dir"])
 
@@ -42,6 +54,9 @@ def load_artifacts(cfg: dict):
     ia_weights = np.load(proc_dir / "ia_weights.npy")
 
     ckpt_paths = sorted(models_dir.glob("fold_*.pt"))
+    if not ckpt_paths and (CLOUD_ASSETS_DIR / "fold_0_fp16.pt").exists():
+        ckpt_paths = [CLOUD_ASSETS_DIR / "fold_0_fp16.pt"]
+
     models = []
     knn_alpha = float(cfg["inference"].get("knn_default_alpha", 0.65))
     ckpt_encoder = "kmer"
@@ -60,8 +75,13 @@ def load_artifacts(cfg: dict):
     ref_encoder = None
     train_emb_path = emb_dir / "train_embeddings.npy"
     y_train_path = proc_dir / "y_train.npz"
-    train_meta_path = proc_dir / "train_metadata.csv"
     emb_meta_path = emb_dir / "train_embeddings_meta.json"
+
+    train_meta = None
+    if (proc_dir / "train_metadata.csv").exists():
+        train_meta = pd.read_csv(proc_dir / "train_metadata.csv", usecols=["EntryID", "TaxonID", "num_labels"])
+    elif (CLOUD_ASSETS_DIR / "train_metadata.csv.gz").exists():
+        train_meta = pd.read_csv(CLOUD_ASSETS_DIR / "train_metadata.csv.gz")
 
     if emb_meta_path.exists():
         try:
@@ -69,13 +89,18 @@ def load_artifacts(cfg: dict):
         except Exception:
             ref_encoder = None
 
+    cloud_shards = sorted(CLOUD_ASSETS_DIR.glob("ref_emb_shard_*.npz"))
     if train_emb_path.exists() and y_train_path.exists():
         train_emb = np.load(train_emb_path, mmap_mode="r")
         y_train_csr = sparse.load_npz(y_train_path)
         n_ref = min(len(train_emb), y_train_csr.shape[0])
-        train_meta = pd.read_csv(train_meta_path).iloc[:n_ref] if train_meta_path.exists() else None
+        meta_slice = train_meta.iloc[:n_ref] if train_meta is not None else None
         if n_ref > 0:
-            knn_index = CosineKNNIndex(np.asarray(train_emb[:n_ref]), y_train_csr[:n_ref], ref_metadata=train_meta)
+            knn_index = CosineKNNIndex(np.asarray(train_emb[:n_ref]), y_train_csr[:n_ref], ref_metadata=meta_slice)
+    elif cloud_shards and y_train_path.exists():
+        y_train_csr = sparse.load_npz(y_train_path)
+        knn_index = CosineKNNIndex.from_quantized_shards(cloud_shards, y_train_csr, ref_metadata=train_meta)
+        ref_encoder = "kmer"
 
     return device, vocab, go_adj, go_feats, aspect_codes, ia_weights, models, knn_alpha, ckpt_encoder, knn_index, ref_encoder
 
@@ -108,10 +133,10 @@ tab_predict, tab_submission, tab_dataset = st.tabs(
 )
 
 with tab_predict:
-    proc_ready = (Path(cfg["paths"]["processed_dir"]) / "vocabs_and_graph.json").exists()
-    if not proc_ready:
+    active_proc_dir = resolve_processed_dir(cfg)
+    if active_proc_dir is None:
         st.warning(
-            "Preprocessed artifacts not found in `data/processed/`. "
+            "Preprocessed artifacts not found in `data/processed/` or `cloud_assets/`. "
             "Extract `cafa6-preprocessed-data.zip` into `data/processed/` or run `python -m src.preprocess`."
         )
     else:
