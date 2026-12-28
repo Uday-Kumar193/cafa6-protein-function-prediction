@@ -1,0 +1,67 @@
+{
+  "project_name": "CAFA-6 Protein Function Prediction",
+  "seed": 42,
+  "paths": {
+    "raw_dir": "data/raw",
+    "raw_zip": "cafa-6-protein-function-prediction.zip",
+    "processed_dir": "data/processed",
+    "embeddings_dir": "data/embeddings",
+    "models_dir": "models",
+    "outputs_dir": "outputs",
+    "reports_dir": "reports"
+  },
+  "preprocessing": {
+    "propagate_ancestors": true,
+    "min_term_freq": 15,
+    "max_terms_per_aspect": {
+      "P": 4000,
+      "F": 1500,
+      "C": 1000
+    },
+    "n_folds": 5,
+    "homology_aware_cv": true
+  },
+  "esm2": {
+    "model_name": "facebook/esm2_t33_650M_UR50D",
+    "embedding_dim": 1280,
+    "max_seq_len": 1022,
+    "window_stride": 512,
+    "batch_size": 16,
+    "fp16": true
+  },
+  "model": {
+    "hidden_dim": 512,
+    "taxon_embed_dim": 128,
+    "taxon_dropout": 0.15,
+    "gnn_layers": 2,
+    "gnn_dropout": 0.2,
+    "num_attention_heads": 8,
+    "mlp_dropout": 0.3
+  },
+  "training": {
+    "epochs": 25,
+    "batch_size": 256,
+    "lr": 0.001,
+    "weight_decay": 0.01,
+    "patience": 5,
+    "grad_clip": 1.0,
+    "use_amp": true,
+    "use_ia_class_weight": true,
+    "ia_weight_alpha": 0.5,
+    "init_prior_bias": true,
+    "use_freq_pos_weight": false,
+    "pos_weight_min": 0.5,
+    "pos_weight_max": 6.0
+  },
+  "inference": {
+    "batch_size": 512,
+    "score_threshold": 0.05,
+    "max_terms_per_protein": 1500,
+    "enforce_true_path": true,
+    "use_knn_fusion": true,
+    "knn_k": 25,
+    "knn_sim_power": 4.0,
+    "knn_min_sim": 0.5,
+    "knn_default_alpha": 0.65
+  }
+}

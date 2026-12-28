@@ -1,0 +1,50 @@
+{
+  "dataset": "CAFA-6 Protein Function Prediction",
+  "train_proteins": 82404,
+  "test_proteins": 224309,
+  "train_test_overlap": 82404,
+  "train_seq_len": {
+    "min": 3,
+    "median": 409,
+    "p95": 1318,
+    "max": 35213,
+    "gt_1022": 7655
+  },
+  "test_seq_len": {
+    "min": 2,
+    "median": 342,
+    "p95": 1095,
+    "max": 35213,
+    "gt_1022": 13388
+  },
+  "taxonomy": {
+    "train_unique_taxa": 1381,
+    "test_unique_taxa": 8453,
+    "test_taxon_list_rows": 8453,
+    "test_proteins_in_train_taxa_pct": 82.83
+  },
+  "go_ontology": {
+    "active_nodes_in_obo": 40122,
+    "clean_directed_edges_in_obo": 69007,
+    "raw_train_annotations": 537027,
+    "propagated_train_annotations_all": 3564990,
+    "propagated_train_annotations_selected": 3369924,
+    "selected_target_terms": 6500,
+    "selected_by_aspect": {
+      "P": 4000,
+      "F": 1500,
+      "C": 1000
+    },
+    "selected_subgraph_edges": 10699,
+    "label_density_pct": 0.6292,
+    "propagate_ancestors": true,
+    "min_term_freq": 15
+  },
+  "cv_folds": {
+    "0": 16481,
+    "1": 16481,
+    "2": 16481,
+    "3": 16481,
+    "4": 16480
+  }
+}
